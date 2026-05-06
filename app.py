@@ -7,23 +7,19 @@ import shutil
 
 app = Flask(__name__)
 
-# Базовая директория для хранения файлов
 BASE_STORAGE_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'storage')
 
-# Создаем базовую директорию, если она не существует
 os.makedirs(BASE_STORAGE_PATH, exist_ok=True)
 
 
 def get_file_path(request_path):
     """Получает полный путь к файлу на основе URL пути"""
-    # Убираем ведущий слэш и объединяем с базовой директорией
     clean_path = request_path.strip('/')
     if not clean_path:
         return BASE_STORAGE_PATH
     
     file_path = os.path.normpath(os.path.join(BASE_STORAGE_PATH, clean_path))
     
-    # Проверка безопасности: путь должен быть внутри BASE_STORAGE_PATH
     if not file_path.startswith(BASE_STORAGE_PATH):
         return None
     
@@ -75,13 +71,12 @@ def storage_handler(path):
     if file_path is None:
         return jsonify({'error': 'Invalid path'}), 400
     
-    # HEAD метод - получение информации о файле
     if request.method == 'HEAD':
         if not os.path.exists(file_path):
             return '', 404
         
         if os.path.isdir(file_path):
-            return '', 400  # HEAD для директорий
+            return '', 400 
         
         try:
             info = get_file_info(file_path)
@@ -94,13 +89,12 @@ def storage_handler(path):
         except Exception as e:
             return jsonify({'error': str(e)}), 500
     
-    # GET метод - получение файла или списка файлов
     elif request.method == 'GET':
         if not os.path.exists(file_path):
             return jsonify({'error': 'File or directory not found'}), 404
         
         if os.path.isdir(file_path):
-            # Возвращаем список файлов в директории
+          
             items = list_directory(file_path)
             if items is None:
                 return jsonify({'error': 'Cannot list directory'}), 500
@@ -111,37 +105,30 @@ def storage_handler(path):
                 'items': items
             }), 200
         else:
-            # Возвращаем файл
+    
             try:
                 return send_file(file_path)
             except Exception as e:
                 return jsonify({'error': str(e)}), 500
     
-    # PUT метод - загрузка/создание файла
     elif request.method == 'PUT':
-        # Получаем родительскую директорию
         parent_dir = os.path.dirname(file_path)
         
-        # Создаем директорию, если нужно (АВТОМАТИЧЕСКИ)
         os.makedirs(parent_dir, exist_ok=True)
         
         if os.path.isdir(file_path):
             return jsonify({'error': 'Cannot overwrite directory with file'}), 400
         
         try:
-            # Получаем данные из запроса
             data = request.get_data()
             
-            # Проверяем, существовал ли файл до этого
             file_existed = os.path.exists(file_path)
             
-            # Записываем файл (перезаписываем если существует)
             with open(file_path, 'wb') as f:
                 f.write(data)
             
             info = get_file_info(file_path)
             
-            # Возвращаем 201 если файл создан, 200 если перезаписан
             status_code = 201 if not file_existed else 200
             
             return jsonify({
@@ -154,21 +141,18 @@ def storage_handler(path):
         except Exception as e:
             return jsonify({'error': str(e)}), 500
     
-    # DELETE метод - удаление файла или директории
     elif request.method == 'DELETE':
         if not os.path.exists(file_path):
             return jsonify({'error': 'File or directory not found'}), 404
         
         try:
             if os.path.isdir(file_path):
-                # Удаляем директорию рекурсивно
                 shutil.rmtree(file_path)
                 return jsonify({
                     'message': 'Directory deleted successfully',
                     'path': '/' + path
                 }), 200
             else:
-                # Удаляем файл
                 os.remove(file_path)
                 return jsonify({
                     'message': 'File deleted successfully',
